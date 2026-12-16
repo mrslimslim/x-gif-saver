@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>动图库 · LoopBox</title>
+  <link rel="icon" href="assets/48.png">
+  <link rel="stylesheet" href="library.css">
+  <script defer src="vendor/gifenc.js"></script>
+  <script defer src="db.js"></script>
+  <script defer src="converter.js"></script>
+  <script defer src="library.js"></script>
+</head>
+<body>
+  <aside>
+    <div class="brand"><img src="assets/logo.svg" alt="">LoopBox</div>
+    <nav>
+      <p>资源库</p>
+      <button data-view="all" class="active"><i data-icon="stack"></i>全部动图<small>0</small></button>
+      <button data-view="favorite"><i data-icon="heart"></i>我的收藏<small>0</small></button>
+      <div class="divider"></div>
+      <p>来源</p>
+      <button data-view="gif"><i data-icon="gif"></i>X 动图<small>0</small></button>
+      <button data-view="video"><i data-icon="film"></i>X 视频<small>0</small></button>
+      <button data-view="local"><i data-icon="folder"></i>本地视频<small>0</small></button>
+    </nav>
+    <div class="bottom">
+      <div class="storage"><i data-icon="drive"></i><div>本地存储<span id="size">已使用 0 MB</span></div></div>
+      <button id="settingsBtn"><i data-icon="gear"></i>偏好设置</button>
+    </div>
+  </aside>
+  <main>
+    <header>
+      <h1>动图库</h1>
+      <label class="search"><i data-icon="search"></i><input type="search" aria-label="搜索动图" placeholder="搜索动图…" autocomplete="off"><kbd>⌘ K</kbd></label>
+      <button class="accent" id="import"><i data-icon="plus"></i>视频转 GIF</button>
+      <input type="file" accept="video/*" id="file" hidden>
+    </header>
+    <section id="banner">
+      <button id="dismiss" class="icon" title="隐藏横幅" aria-label="隐藏横幅"><i data-icon="close"></i></button>
+      <h2>留住喜欢的瞬间</h2>
+      <p>在 X 帖子右上角一键保存动图，<br>也能将最长 20 秒的视频片段转为 GIF。</p>
+      <a href="https://x.com/home" target="_blank" rel="noopener noreferrer"><i data-icon="x"></i>打开 X<i data-icon="external"></i></a>
+    </section>
+    <section>
+      <div class="toolbar">
+        <h3>全部动图</h3><span id="count">0</span>
+        <label class="sort"><i data-icon="sort"></i>
+          <select id="sort" aria-label="排序方式">
+            <option value="new">最新保存</option><option value="old">最早保存</option>
+            <option value="size">文件最大</option><option value="name">名称排序</option>
+          </select><i data-icon="down"></i>
+        </label>
+        <div class="switch">
+          <button class="icon active" id="grid" aria-label="网格视图" title="网格视图"><i data-icon="grid"></i></button>
+          <button class="icon" id="list" aria-label="列表视图" title="列表视图"><i data-icon="list"></i></button>
+        </div>
+      </div>
+      <div id="items"></div>
+      <div id="empty">
+        <div class="upload"><i data-icon="upload"></i></div>
+        <h4>还没有保存的动图</h4>
+        <p>拖入本地视频，或<button id="choose">选择文件</button>开始制作</p>
+      </div>
+    </section>
+  </main>
+  <dialog id="settings">
+    <div class="heading"><h3>偏好设置</h3><button class="icon close" aria-label="关闭"><i data-icon="close"></i></button></div>
+    <label>默认画质<select id="quality"></select></label>
+    <label>保存到动图库后自动下载<input type="checkbox" id="download"></label>
+    <label>显示首页横幅<input type="checkbox" id="showBanner"></label>
+    <p>动图只保存在当前浏览器的扩展中。卸载前请下载要保留的文件。</p>
+    <footer><button class="accent" id="apply">保存设置</button></footer>
+  </dialog>
+  <dialog id="preview">
+    <div class="heading"><h3>动图预览</h3><button class="icon close" aria-label="关闭"><i data-icon="close"></i></button></div>
+    <img alt="GIF 动图预览" id="animated">
+    <input id="rename" aria-label="动图名称" maxlength="90" title="编辑名称后按回车或点击其他位置保存" required>
+    <p id="info"></p>
+    <footer>
+      <button class="icon" id="delete" title="删除" aria-label="删除"><i data-icon="trash"></i></button>
+      <a id="source" target="_blank" rel="noopener noreferrer">查看原帖<i data-icon="external"></i></a>
+      <button class="accent" id="save"><i data-icon="download"></i>下载 GIF</button>
+    </footer>
+  </dialog>
+  <dialog id="confirm">
+    <h3>删除这张动图？</h3>
+    <p>动图库中的文件将永久删除，已下载的副本不受影响。</p>
+    <footer><button class="close">取消</button><button class="accent" id="remove">删除</button></footer>
+  </dialog>
+  <div id="drop" hidden>松开鼠标以导入视频</div>
+  <div role="status" id="toast" hidden></div>
+</body>
+</html>

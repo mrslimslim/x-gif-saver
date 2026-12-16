@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "LoopBox · X GIF Saver",
+  "description": "保存 X 动图，将 X 或本地视频中的最多 20 秒转为循环 GIF，并在本地管理收藏。",
+  "version": "1.0.0",
+  "icons": {"16":"assets/16.png","32":"assets/32.png","48":"assets/48.png","128":"assets/128.png"},
+  "action": {"default_title":"打开 LoopBox 动图库"},
+  "background": {"service_worker":"background.js"},
+  "permissions": ["storage"],
+  "host_permissions": ["https://video.twimg.com/*"],
+  "content_scripts": [{
+    "matches": ["https://x.com/*","https://www.x.com/*","https://twitter.com/*","https://mobile.twitter.com/*","https://www.twitter.com/*"],
+    "js": ["vendor/gifenc.js","converter.js","content.js"],
+    "run_at": "document_idle"
+  }]
+}
