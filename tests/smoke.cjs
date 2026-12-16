@@ -10,26 +10,29 @@ const root = path.resolve(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'loopbox-'));
 const file = name => path.join(tmp, name);
 
-function fixture(name, seconds, flags) {
-  run('ffmpeg', ['-loglevel','error','-f','lavfi','-i','testsrc2=s=640x360:r=24:duration=' + seconds,
+function fixture(name, seconds, flags, size = '640x360') {
+  run('ffmpeg', ['-loglevel','error','-f','lavfi','-i','testsrc2=s=' + size + ':r=24:duration=' + seconds,
     '-c:v','libx264','-g','48','-pix_fmt','yuv420p','-movflags',flags,file(name)]);
 }
 
-async function checkGif(page, trigger, seconds) {
-  const [saved] = await Promise.all([page.waitForEvent('download', {timeout:90000}), trigger()]);
+async function checkGif(page, trigger, seconds, width, height, fps = 20) {
+  const started = Date.now();
+  const [saved] = await Promise.all([page.waitForEvent('download', {timeout:180000}), trigger()]);
   const result = await saved.path();
   const data = fs.readFileSync(result);
   assert.equal(data.subarray(0,6).toString(),'GIF89a');
   assert(data.includes(Buffer.from('NETSCAPE2.0\x03\x01\x00\x00')));
-  const probe = JSON.parse(run('ffprobe', ['-v','error','-show_entries','stream=duration,nb_frames','-of','json',result]));
+  const probe = JSON.parse(run('ffprobe', ['-v','error','-show_entries','stream=duration,nb_frames,width,height','-of','json',result]));
   assert.equal(+probe.streams[0].duration, seconds);
-  assert.equal(+probe.streams[0].nb_frames, seconds * 12);
-  console.log('OK', saved.suggestedFilename(), seconds, 's');
+  assert.equal(+probe.streams[0].nb_frames, seconds * fps);
+  assert.equal(probe.streams[0].width, width);
+  assert.equal(probe.streams[0].height, height);
+  console.log('OK', saved.suggestedFilename(), probe.streams[0], (data.length / 1048576).toFixed(2), 'MiB', (Date.now() - started)/1000, 's elapsed');
 }
 
 async function test() {
-  fixture('gif.mp4', 2, '+faststart');
-  fixture('twenty.mp4', 20, '+faststart');
+  fixture('gif.mp4', 2, '+faststart', '1080x1920');
+  fixture('twenty.mp4', 20, '+faststart', '1280x720');
   fixture('stream.mp4', 24, 'frag_keyframe+empty_moov+default_base_moof');
   const context = await chromium.launchPersistentContext('', {
     executablePath:process.env.CHROME_PATH || chromium.executablePath(), headless:true,
@@ -83,7 +86,16 @@ async function test() {
       box.append(player);
       document.querySelector('article').append(box);
     });
-    await checkGif(page, () => press('保存 GIF'), 2);
+    // Direct download must preserve the bytes returned by X.
+    await press('▾');
+    const [original] = await Promise.all([
+      page.waitForEvent('download'), press('原文件 MP4')
+    ]);
+    assert.match(original.suggestedFilename(), /[.]mp4$/);
+    assert(fs.readFileSync(await original.path()).equals(fs.readFileSync(file('gif.mp4'))));
+    console.log('OK byte-identical MP4');
+    await press('完成');
+    await checkGif(page, () => press('保存 GIF'), 2, 720, 1280);
     await press('×');
     // Use a MediaSource object URL, with no fetchable address on the player.
     await page.evaluate(async data => {
@@ -103,11 +115,14 @@ async function test() {
     await press('取消');
     await page.waitForFunction(() => document.querySelector('video').currentTime === 3.125);
     await press('转 GIF');
-    await checkGif(page, () => press('生成 GIF'), 20);
+    await checkGif(page, () => press('生成 GIF'), 20, 640, 360);
     await page.waitForFunction(() => document.querySelector('video').currentTime === 3.125);
     await page.goto(url);
+    await page.click('#settingsBtn');
+    assert.equal(await page.inputValue('#quality'), 'ultra');
+    await page.click('#settings .close');
     await page.locator('#file').setInputFiles(file('twenty.mp4'));
-    await checkGif(page, () => press('生成 GIF'), 20);
+    await checkGif(page, () => press('生成 GIF'), 20, 1280, 720);
     await press('完成');
     assert.equal(await page.locator('article').count(),3);
     await page.click('[data-view="local"]');
@@ -132,7 +147,45 @@ async function test() {
     await page.locator('article').waitFor({state:'detached'});
     await page.fill('[type=search]','');
     assert.equal(await page.locator('article').count(),2);
+    await page.click('#settingsBtn');
+    await page.selectOption('#quality','normal');
+    await page.click('#apply');
+    await page.reload();
+    await page.click('#settingsBtn');
+    assert.equal(await page.inputValue('#quality'), 'normal');
+    await page.click('#settings .close');
+    await page.locator('#file').setInputFiles(file('gif.mp4'));
+    await checkGif(page, () => press('生成 GIF'), 2, 270, 480, 12);
+    await press('完成');
     console.log('OK library');
+    await page.goto('https://x.com/home');
+    await page.evaluate(() => {
+      const box = document.createElement('div');
+      box.dataset.testid = 'videoPlayer';
+      box.style.cssText = 'position:relative;width:640px;height:360px';
+      const v = document.createElement('video');
+      v.poster = 'https://pbs.twimg.com/tweet_video_thumb/demo.jpg';
+      box.append(v);
+      document.querySelector('article').append(box);
+    });
+    await press('▾');
+    const [animated] = await Promise.all([
+      page.waitForEvent('download',{timeout:60000}), press('全彩动图 APNG')
+    ]);
+    assert.match(animated.suggestedFilename(), /[.]apng$/);
+    const apng = await animated.path();
+    const info = JSON.parse(run('ffprobe', ['-v','error','-count_frames','-show_entries',
+      'stream=codec_name,nb_read_frames,width,height','-of','json',apng])).streams[0];
+    assert.equal(info.codec_name,'apng');
+    assert.equal(+info.nb_read_frames,24);
+    assert.equal(info.width,270);
+    assert.equal(info.height,480);
+    await page.goto(url);
+    await page.locator('.card').filter({hasText:'APNG'}).locator('.poster').click();
+    const [copy] = await Promise.all([page.waitForEvent('download'),page.click('#save')]);
+    assert(fs.readFileSync(await copy.path()).equals(fs.readFileSync(apng)));
+    assert.match(copy.suggestedFilename(), /[.]apng$/);
+    console.log('OK APNG', info);
   } finally {
     await context.close();
   }

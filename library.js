@@ -61,6 +61,7 @@ async function preview(item) {
   selected = {...item,blob};
   $('#animated').src = URL.createObjectURL(blob);
   $('#rename').value = item.title;
+  $('#save span').textContent = '下载 ' + (item.format || 'GIF');
   $('#info').textContent = [labels[item.source],item.width+' × '+item.height,item.duration+' 秒',sizeText(item.size),new Date(item.created).toLocaleString('zh-CN')].join('  ·  ');
   $('#source').hidden = !/^https:\/\/x\.com\/\w+\/status\/\d+$/.test(item.link);
   if (!$('#source').hidden) $('#source').href = item.link;
@@ -87,7 +88,7 @@ function card(item) {
   name.textContent = name.title = item.title;
   name.onclick = poster.onclick = () => preview(item);
   const summary = document.createElement('p');
-  summary.textContent = labels[item.source] + '  ·  ' + sizeText(item.size);
+  summary.textContent = [labels[item.source], item.format || 'GIF', sizeText(item.size)].join('  ·  ');
   caption.append(name,summary);
   details.append(caption);
   const like = action(details,'heart',item.favorite ? '取消收藏' : '收藏',async () => {
@@ -97,7 +98,7 @@ function card(item) {
   like.classList.add('like');
   like.classList.toggle('liked',item.favorite);
   like.setAttribute('aria-pressed',item.favorite);
-  action(details,'download','下载 GIF',async () => {
+  action(details,'download','下载 ' + (item.format || 'GIF'),async () => {
     const blob = await read(item);
     if (blob) converter.download(blob,item.title);
   });

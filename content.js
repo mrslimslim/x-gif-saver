@@ -14,7 +14,7 @@
     return {gif, url, id};
   }
 
-  function transfer(msg, blob, signal) {
+  function transfer(msg, blob, signal, onProgress) {
     return new Promise((resolve, reject) => {
       const port = chrome.runtime.connect({name:'loopbox'});
       const chunks = [];
@@ -30,25 +30,26 @@
       port.onMessage.addListener(reply => {
         if (reply.error) finish(new Error(reply.error));
         else if (reply.done) finish();
-        else chunks.push(Uint8Array.from(atob(reply.data), c => c.charCodeAt(0)));
+        else if (blob && reply.received) {
+          onProgress(Math.floor(reply.received * 100 / blob.size));
+          send(reply.received).catch(finish);
+        } else chunks.push(Uint8Array.from(atob(reply.data), c => c.charCodeAt(0)));
       });
-      async function send() {
-        if (blob) {
-          for (let i = 0; i < blob.size; i += 384 * 1024) {
-            const bytes = new Uint8Array(await blob.slice(i, i + 384 * 1024).arrayBuffer());
-            let binary = '';
-            for (let j = 0; j < bytes.length; j += 32768)
-              binary += String.fromCharCode(...bytes.subarray(j, j + 32768));
-            port.postMessage({type:'chunk', data:btoa(binary)});
-          }
-        }
-        port.postMessage(msg);
+      // Wait for the previous slice to be stored before encoding the next JSON message.
+      async function send(offset) {
+        if (!blob || offset === blob.size) return port.postMessage(msg);
+        const bytes = new Uint8Array(await blob.slice(offset, offset + 768 * 1024).arrayBuffer());
+        if (bytes.toBase64) return port.postMessage({type:'chunk', data:bytes.toBase64()});
+        let binary = '';
+        for (let j = 0; j < bytes.length; j += 32768)
+          binary += String.fromCharCode(...bytes.subarray(j, j + 32768));
+        port.postMessage({type:'chunk', data:btoa(binary)});
       }
-      send().catch(finish);
+      send(0).catch(finish);
     });
   }
 
-  function start(box) {
+  function start(box, format = 'GIF') {
     if (!chrome.runtime?.id) { alert('LoopBox 已更新，请刷新页面。'); return; }
     const player = box.querySelector('video');
     const {gif, url, id} = media(box, player);
@@ -58,9 +59,9 @@
     const link = match ? 'https://x.com/' + match[1] + '/status/' + match[2] : '';
     const title = match ? '@' + match[1] + ' · ' + match[2] : 'X ' + (gif ? 'GIF' : '视频') + ' ' + (id || Date.now());
     converter.run({
-      player, title, link, source:gif ? 'gif' : 'video',
+      player, title, link, format, source:gif ? 'gif' : 'video',
       load:signal => url ? transfer({type:'source', url}, null, signal) : Promise.reject(new Error('请先播放视频，再试一次')),
-      save:(meta, blob) => transfer({type:'save', meta}, blob),
+      save:(meta, blob, progress) => transfer({type:'save', meta}, blob, null, progress),
       openLibrary:() => chrome.runtime.sendMessage({type:'library'})
     });
   }
@@ -75,6 +76,13 @@
         background:#101016da;border:1px solid #ffffff36;padding:8px 12px;cursor:pointer;
         border-radius:18px;backdrop-filter:blur(10px);box-shadow:0 2px 8px #0002}
       button:hover,button:focus-visible{background:#ff775d;color:#200e0b}
+      .actions{display:flex;gap:4px;justify-content:flex-end}
+      .more{padding:7px 9px}
+      .formats{position:absolute;right:0;top:39px;padding:5px;border:1px solid #ffffff2b;background:#16171cf7;
+        border-radius:13px;box-shadow:0 8px 20px #0004;width:162px}
+      .formats button{width:100%;border:0;box-shadow:none;justify-content:flex-start;border-radius:9px;background:none;padding:10px}
+      .formats button:hover,.formats button:focus-visible{background:#393941;color:white}
+      [hidden]{display:none!important}
       b{font:bold 16px/14px sans-serif;transform:translateY(-1px);border-bottom:1.6px solid}
     `;
     const button = document.createElement('button');
@@ -84,7 +92,44 @@
     icon.ariaHidden = 'true';
     const label = document.createElement('span');
     button.append(icon, label);
-    shadow.append(style, button);
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const more = document.createElement('button');
+    more.className = 'more';
+    more.type = 'button';
+    more.title = more.ariaLabel = '更多保存格式';
+    more.textContent = '▾';
+    const formats = document.createElement('div');
+    formats.className = 'formats';
+    function toggle(open) {
+      formats.hidden = !open;
+      more.setAttribute('aria-expanded', String(open));
+    }
+    toggle(false);
+    more.onclick = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggle(formats.hidden);
+    };
+    const original = document.createElement('button');
+    const apng = document.createElement('button');
+    for (const [choice, format, text] of [[original, 'MP4', '原文件 MP4 · 不转码'], [apng, 'APNG', '全彩动图 APNG']]) {
+      choice.type = 'button';
+      choice.textContent = text;
+      choice.onclick = e => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggle(false);
+        if (e.isTrusted) start(box, format);
+      };
+      formats.append(choice);
+    }
+    actions.append(button, more);
+    shadow.append(style, actions, formats);
+    shadow.addEventListener('focusout', e => { if (!shadow.contains(e.relatedTarget)) toggle(false); });
+    shadow.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !formats.hidden) { toggle(false); more.focus(); }
+    });
     for (const name of ['pointerdown','pointerup','mousedown','mouseup','keydown','keyup','dblclick'])
       host.addEventListener(name, e => e.stopPropagation());
     button.onclick = e => {
@@ -94,7 +139,7 @@
     };
     if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
     box.append(host);
-    return {host, label};
+    return {host, label, more, original, toggle};
   }
 
   function scan() {
@@ -112,6 +157,9 @@
         control = mount(box);
         buttons.set(box, control);
       }
+      control.more.hidden = !gif;
+      control.original.hidden = !url || !gif || !gifPattern.test(url);
+      if (!gif) control.toggle(false);
       control.label.textContent = gif ? '保存 GIF' : '转 GIF';
     }
     for (const [box, control] of buttons) {

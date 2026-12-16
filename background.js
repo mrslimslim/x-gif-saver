@@ -47,14 +47,18 @@ chrome.runtime.onConnect.addListener(port => {
             send({data:btoa(String.fromCharCode(...value.subarray(i, i + 32768)))});
         }
       } else if (msg.type === 'chunk') {
-        const bytes = Uint8Array.from(atob(msg.data), ch => ch.charCodeAt(0));
+        const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(msg.data)
+          : Uint8Array.from(atob(msg.data), ch => ch.charCodeAt(0));
         size += bytes.length;
-        if (size > 128 * 1024 * 1024) throw new Error('文件过大，请降低画质或缩短时长');
-        chunks.push(bytes);
+        // High-detail 720p clips can exceed 128 MiB. Keep the heap bounded while receiving.
+        if (size > 1024 * 1024 * 1024) throw new Error('文件过大，请降低画质或缩短时长');
+        chunks.push(new Blob([bytes]));
+        send({received:size});
         return;
       } else if (msg.type === 'save') {
         if (!size || !['gif','video'].includes(msg.meta.source)) throw new Error('动图数据无效');
-        await library.save(msg.meta, new Blob(chunks, {type:'image/gif'}));
+        const type = msg.meta.format === 'APNG' ? 'image/apng' : 'image/gif';
+        await library.save(msg.meta, new Blob(chunks, {type}));
       } else return;
       send({done:true});
     } catch (err) {

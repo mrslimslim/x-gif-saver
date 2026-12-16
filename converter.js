@@ -3,15 +3,17 @@ const converter = (() => {
   const presets = {
     small: [360, 8, '小巧 · 360px / 8 fps'],
     normal: [480, 12, '标准 · 480px / 12 fps'],
-    high: [640, 15, '高清 · 640px / 15 fps']
+    high: [640, 15, '高清 · 640px / 15 fps'],
+    ultra: [1280, 20, '超清 · 1280px / 20 fps']
   };
-  const settings = {quality:'normal', download:true};
+  const settings = {quality:'ultra', download:true};
   let busy = false;
 
   function download(blob, title) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = title.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 90) + '.gif';
+    const suffix = blob.type === 'image/apng' ? '.apng' : blob.type === 'video/mp4' ? '.mp4' : '.gif';
+    a.download = title.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 90) + suffix;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
@@ -44,15 +46,29 @@ const converter = (() => {
     if (video.readyState < 2) await waitFor(video, video.seeking ? 'seeked' : 'canplay', signal);
   }
 
-  async function encode(video, start, duration, quality, signal, progress) {
+  function outputSize(video, quality) {
     const [edge, fps] = presets[quality];
     const scale = Math.min(1, edge / Math.max(video.videoWidth, video.videoHeight));
+    return {
+      width:Math.max(1, Math.round(video.videoWidth * scale)),
+      height:Math.max(1, Math.round(video.videoHeight * scale)),
+      fps
+    };
+  }
+
+  async function encode(video, {start, duration, quality, format}, signal, progress) {
+    const {width, height, fps} = outputSize(video, quality);
     const canvas = document.createElement('canvas');
-    const width = canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-    const height = canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext('2d', {willReadFrequently:true, alpha:false});
-    const gif = gifenc.GIFEncoder();
+    ctx.imageSmoothingQuality = 'high';
+    // Flush completed frames in batches so a long HD clip never needs one growing JS buffer.
+    const parts = [];
     const count = Math.max(1, Math.round(duration * fps));
+    const apng = format === 'APNG' ? createAPNG(canvas, count) : null;
+    const gif = apng ? null : gifenc.GIFEncoder({auto:false});
+    gif?.writeHeader();
     const ticks = Math.max(2, Math.round(duration * 100));
     const boundary = n => Math.round(ticks * n / count);
     let cover;
@@ -61,20 +77,36 @@ const converter = (() => {
       if (!video.paused) video.pause();
       await seek(video, start + i * duration / count, signal);
       ctx.drawImage(video, 0, 0, width, height);
-      if (!i) cover = canvas.toDataURL('image/webp', 0.82);
-      const pixels = ctx.getImageData(0, 0, width, height).data;
-      const palette = gifenc.quantize(pixels, 256, {format:'rgb444'});
-      const indexed = gifenc.applyPalette(pixels, palette, 'rgb444');
-      // Round frame boundaries, not individual delays, to avoid cumulative timing drift.
-      gif.writeFrame(indexed, width, height, {
-        palette, repeat:0, delay:(boundary(i + 1) - boundary(i)) * 10
-      });
+      if (!i) {
+        const thumb = document.createElement('canvas');
+        const ratio = Math.min(1, 480 / Math.max(width, height));
+        thumb.width = Math.max(1, Math.round(width * ratio));
+        thumb.height = Math.max(1, Math.round(height * ratio));
+        const preview = thumb.getContext('2d');
+        preview.imageSmoothingQuality = 'high';
+        preview.drawImage(canvas, 0, 0, thumb.width, thumb.height);
+        cover = thumb.toDataURL('image/webp', 0.86);
+      }
+      // Round frame boundaries to avoid cumulative timing drift.
+      const delay = boundary(i + 1) - boundary(i);
+      if (apng) {
+        await apng.frame(delay);
+      } else {
+        const pixels = ctx.getImageData(0, 0, width, height).data;
+        const palette = gifenc.quantize(pixels, 256, {format:'rgb444'});
+        const indexed = gifenc.applyPalette(pixels, palette, quality === 'ultra' ? 'rgb565' : 'rgb444');
+        gif.writeFrame(indexed, width, height, {first:i === 0, palette, repeat:0, delay:delay * 10});
+        if (gif.bytesView().length >= 4 * 1024 * 1024) {
+          parts.push(new Blob([gif.bytesView()]));
+          gif.reset();
+        }
+      }
       progress(Math.floor(100 * (i + 1) / count));
     }
-    gif.finish();
+    gif?.finish();
     return {
-      blob:new Blob([gif.bytesView()], {type:'image/gif'}),
-      meta:{width, height, cover, duration:ticks / 100, frames:count}
+      blob:apng ? apng.finish() : new Blob([...parts, gif.bytesView()], {type:'image/gif'}),
+      meta:{format, width, height, cover, duration:ticks / 100, frames:count}
     };
   }
 
@@ -135,9 +167,9 @@ const converter = (() => {
     return {main, note, title, el, stop, clear, button, close};
   }
 
-  function trim(ui, video, prefs, signal, initial) {
+  function trim(ui, video, prefs, signal, initial, initialFormat) {
     const {el, main, title, note, button} = ui;
-    title.textContent = '视频转 GIF';
+    title.textContent = '视频转动图';
     const duration = video.duration;
     const preview = el('canvas', main);
     const factor = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
@@ -162,18 +194,34 @@ const converter = (() => {
     }
     start.value = slider.value = Math.min(initial, Math.max(0, duration - 20)).toFixed(2);
     length.value = Math.min(20, duration).toFixed(2);
-    const select = el('select', el('label', main, '画质 · 最长边与帧率'));
+    const format = el('select', el('label', main, '动图格式'));
+    format.add(new Option('GIF · 最多 256 色 / 帧', 'GIF'));
+    format.add(new Option('APNG · 采样帧无损全彩', 'APNG'));
+    format.value = initialFormat;
+    const select = el('select', el('label', main, '画质 · 最长边上限与帧率'));
     for (const [value, opt] of Object.entries(presets)) select.add(new Option(opt[2], value));
     select.value = prefs.quality;
+    const dimensions = el('p', main);
+    function showSize() {
+      const {width, height, fps} = outputSize(video, select.value);
+      dimensions.textContent = '输出 ' + width + ' × ' + height + ' · ' + fps + ' 帧/秒' +
+        (format.value === 'APNG' ? ' · 文件可能很大' : select.value === 'ultra' ? ' · 文件较大' : '');
+    }
+    select.onchange = showSize;
+    showSize();
     return new Promise((resolve, reject) => {
       const cancel = () => reject(signal.reason);
       signal.addEventListener('abort', cancel, {once:true});
       button('取消', ui.stop);
-      const go = button('生成 GIF', () => {
+      const go = button('生成 ' + format.value, () => {
         signal.removeEventListener('abort', cancel);
         video.removeEventListener('seeked', paint);
-        resolve({start:+start.value, duration:Math.min(+length.value, duration - +start.value), quality:select.value});
+        resolve({format:format.value, start:+start.value, duration:Math.min(+length.value, duration - +start.value), quality:select.value});
       }, 'primary');
+      format.onchange = () => {
+        go.textContent = '生成 ' + format.value;
+        showSize();
+      };
       function update(event) {
         if (event?.target === slider) start.value = slider.value;
         const pos = Number(start.value), seconds = Number(length.value);
@@ -192,7 +240,7 @@ const converter = (() => {
     });
   }
 
-  async function run({title, source, link, file, player, load, save, openLibrary}) {
+  async function run({title, source, link, file, player, load, save, openLibrary, format = 'GIF'}) {
     if (busy) return;
     busy = true;
     const controller = new AbortController();
@@ -201,8 +249,19 @@ const converter = (() => {
     const before = player && {time:player.currentTime, paused:player.paused, src:player.currentSrc};
     let video, objectURL;
     try {
+      if (format === 'MP4') {
+        ui.title.textContent = '下载 X 动图原文件';
+        const original = await load(signal);
+        signal.throwIfAborted();
+        if (!original.size) throw new Error('未获取到原文件');
+        download(original, title);
+        ui.title.textContent = '已请求下载原始 MP4';
+        ui.note.textContent = '直接下载 X 提供的文件，未转码。原片不存入动图库。';
+        ui.button('完成', ui.stop, 'primary');
+        return;
+      }
       const prefs = await chrome.storage.local.get(settings);
-      if (!Object.hasOwn(presets, prefs.quality)) prefs.quality = 'normal';
+      if (!Object.hasOwn(presets, prefs.quality)) prefs.quality = settings.quality;
       async function fromFile(blob) {
         video = document.createElement('video');
         video.preload = 'auto';
@@ -235,17 +294,17 @@ const converter = (() => {
       signal.throwIfAborted();
       if (!Number.isFinite(video.duration) || !video.duration) throw new Error('暂不支持直播或时长未知的视频');
       const clip = source === 'gif' && video.duration <= 20
-        ? {start:0, duration:video.duration, quality:prefs.quality}
-        : await trim(ui, video, prefs, signal, before?.time || 0);
+        ? {format, start:0, duration:video.duration, quality:prefs.quality}
+        : await trim(ui, video, prefs, signal, before?.time || 0, format);
       ui.clear();
-      ui.title.textContent = '正在生成 GIF';
+      ui.title.textContent = '正在生成 ' + clip.format;
       ui.note.textContent = '请保持当前标签页打开';
       const bar = ui.el('progress', ui.main);
       bar.max = 100;
       ui.button('取消', ui.stop);
-      const result = await encode(video, clip.start, clip.duration, clip.quality, signal, percent => {
+      const result = await encode(video, clip, signal, percent => {
         bar.value = percent;
-        ui.title.textContent = '正在生成 GIF · ' + percent + '%';
+        ui.title.textContent = '正在生成 ' + clip.format + ' · ' + percent + '%';
       });
       signal.throwIfAborted();
       ui.clear();
@@ -254,7 +313,9 @@ const converter = (() => {
       ui.title.textContent = '生成完成';
       const {blob, meta} = result;
       try {
-        await save({...meta, source, link, title}, blob);
+        await save({...meta, source, link, title}, blob, percent => {
+          ui.note.textContent = '正在保存到动图库 · ' + percent + '%';
+        });
         ui.title.textContent = '已存入动图库';
         ui.note.textContent = [meta.width + ' × ' + meta.height, meta.duration + ' 秒', (blob.size / 1048576).toFixed(2) + ' MB'].join('  ·  ');
       } catch (err) {
@@ -264,11 +325,11 @@ const converter = (() => {
       if (prefs.download) download(blob, title);
       if (openLibrary) ui.button('动图库', () => { ui.stop(); openLibrary(); });
       else ui.button('完成', ui.stop);
-      ui.button(prefs.download ? '再次下载' : '下载 GIF', () => download(blob, title), 'primary');
+      ui.button(prefs.download ? '再次下载' : '下载 ' + clip.format, () => download(blob, title), 'primary');
     } catch (err) {
       if (!signal.aborted) {
         ui.clear();
-        ui.title.textContent = '无法生成 GIF';
+        ui.title.textContent = format === 'MP4' ? '无法下载原文件' : '无法生成动图';
         ui.note.textContent = err.name === 'SecurityError' ? '播放器不允许读取画面。可以在动图库中选择本地视频转换。' : err.message;
         ui.button('关闭', ui.stop);
       }

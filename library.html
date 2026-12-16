@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="library.css">
   <script defer src="vendor/gifenc.js"></script>
   <script defer src="db.js"></script>
+  <script defer src="apng.js"></script>
   <script defer src="converter.js"></script>
   <script defer src="library.js"></script>
 </head>
@@ -74,13 +75,13 @@
   </dialog>
   <dialog id="preview">
     <div class="heading"><h3>动图预览</h3><button class="icon close" aria-label="关闭"><i data-icon="close"></i></button></div>
-    <img alt="GIF 动图预览" id="animated">
+    <img alt="动图预览" id="animated">
     <input id="rename" aria-label="动图名称" maxlength="90" title="编辑名称后按回车或点击其他位置保存" required>
     <p id="info"></p>
     <footer>
       <button class="icon" id="delete" title="删除" aria-label="删除"><i data-icon="trash"></i></button>
       <a id="source" target="_blank" rel="noopener noreferrer">查看原帖<i data-icon="external"></i></a>
-      <button class="accent" id="save"><i data-icon="download"></i>下载 GIF</button>
+      <button class="accent" id="save"><i data-icon="download"></i><span>下载 GIF</span></button>
     </footer>
   </dialog>
   <dialog id="confirm">
