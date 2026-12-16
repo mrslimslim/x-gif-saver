@@ -1,64 +1,68 @@
 # LoopBox · X GIF Saver
 
-直接保存 X 动图的 MP4 文件，或将视频中最多 20 秒的片段做成循环 GIF 或全彩 APNG。支持 Chrome 和基于 Chromium 的 Edge 桌面浏览器，使用 Manifest V3。视频解码、动图编码和动图库都在本机运行。
+**English** · [简体中文](README.zh-CN.md)
 
-![LoopBox 动图库](docs/library.png)
+Save an animation from X as the MP4 file X serves, or turn up to 20 seconds of an X video or a local file into a looping GIF or full-color APNG. LoopBox runs in desktop Chrome and Microsoft Edge. Your browser handles the conversion and stores your library locally.
 
-## 安装
+![LoopBox library with source filters, favorites, and a drop zone for local videos](docs/library.png)
 
-1. 在 GitHub 点击 **Code → Download ZIP**，解压后保留整个文件夹。也可以直接使用克隆的项目目录。
-2. 打开 `chrome://extensions` 或 `edge://extensions`，启用「开发者模式」。
-3. 点击「加载已解压的扩展程序」，选择包含 `manifest.json` 的文件夹。
-4. 刷新已打开的 X 页面。点击浏览器工具栏中的 LoopBox 图标可打开动图库。
+## Installation
 
-无需构建或配置 API 密钥。更新代码后，在扩展管理页点击重新加载，再刷新 X 标签页。
+1. On GitHub, choose **Code → Download ZIP** and extract the archive. If you cloned the repository, use the project folder directly.
+2. Open `chrome://extensions` or `edge://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the folder containing `manifest.json`.
+4. Refresh any open X tabs. Click the LoopBox toolbar icon to open your library.
 
-## 哪种方式能保留画质？
+No build step or API key is required. After updating the files, reload the extension on the extensions page and refresh X.
 
-| 需要 | 入口 | 画质与限制 |
+## Choosing a format
+
+The extension interface is in Simplified Chinese. The labels below match the buttons on screen.
+
+| Format | How to save | What to expect |
 | --- | --- | --- |
-| 保留 X 动图的原文件 | 「保存 GIF」旁的 ▾ →「原文件 MP4 · 不转码」 | 直接下载 X 提供的 MP4，逐字节保留文件，不经过动图库。只在识别到 X 动图的 MP4 地址时显示。无法恢复 X 上传前的细节。 |
-| 全彩循环动图 | ▾ →「全彩动图 APNG」，或在视频转换窗口选择 APNG | 无损保存采样后的画面，仍按画质设置缩放、抽帧。文件可能很大，部分应用只显示第一帧。 |
-| 通用 GIF | 「保存 GIF」或「转 GIF」 | 每帧最多 256 色。高分辨率也可能出现色带。 |
+| Original MP4 | Click **▾** next to **保存 GIF**, then **原文件 MP4 · 不转码**. | Downloads the file X serves without re-encoding it. This option appears only when LoopBox finds the animation’s MP4 URL. It cannot restore detail lost during upload. |
+| Full-color APNG | Choose **▾ → 全彩动图 APNG** or select **APNG** in the video converter. | Preserves the pixels of each sampled frame losslessly. The quality preset still controls resizing and frame sampling. Files can be large, and some apps display only the first frame. |
+| GIF | Click **保存 GIF** on an animation or **转 GIF** on a video. | Widely supported. Each frame can contain up to 256 colors, so gradients may show banding even at high resolution. |
 
-GIF 和 APNG 都会存入动图库。首次使用建议用短片段比较画质和体积。
+LoopBox adds GIFs and APNGs to your library. Original MP4s go straight to your downloads. Try a short clip first to compare file sizes and image quality.
 
-## 使用
+## Saving and managing animations
 
-| 入口 | 操作 |
-| --- | --- |
-| X 动图 | 点击媒体右上角的「保存 GIF」。20 秒以内直接转换，超过 20 秒时选择片段。 |
-| X 视频 | 点击「转 GIF」，拖动预览滑块或输入起点和时长，选择画质后点击「生成 GIF」。 |
-| 本地视频 | 将文件拖入动图库，或点击「视频转 GIF」。建议使用浏览器支持的 H.264 MP4 或 WebM。 |
-| 动图库 | 点击封面预览，编辑名称后按回车保存。可收藏、搜索、按来源筛选、切换列表或网格、下载和删除。 |
-| 偏好设置 | 可调整默认画质、自动下载和首页横幅。关闭自动下载后仍会保存到动图库。 |
+- **X animations** — Click **保存 GIF** in the upper-right corner of the media. Animations up to 20 seconds convert immediately. For longer ones, select a clip.
+- **X videos** — Click **转 GIF**. Drag the preview slider or enter a start time and duration. Choose the format and quality, then click **生成 GIF** or **生成 APNG**.
+- **Local videos** — Drop a video into the library or click **视频转 GIF**. Use a format your browser can decode, such as H.264 MP4 or WebM.
+- **Library** — Click a thumbnail to preview an animation. Edit the name and press Enter to save it. You can mark favorites, search, filter by source, switch between grid and list views, download files, and delete items.
+- **Preferences** — Open **偏好设置** to change the default quality, automatic downloads, or the home banner. Turning off automatic downloads still saves animations to the library.
 
-20 秒以内的视频默认从头导出。较长视频默认从当前播放位置开始，接近末尾时会向前调整以保留 20 秒。起点和时长均可修改，超出片尾的部分会自动截短。导出为无声的无限循环动图。
+Videos up to 20 seconds start at the beginning by default. For longer videos, the selection starts at the current playback position or moves back just enough to fit 20 seconds. You can change both the start time and duration. Clips stop at the end of the video. Exported animations are silent and loop indefinitely.
 
-| 画质 | 最长边上限 | 目标帧率 |
+### Quality presets
+
+| Preset | Longest side (max.) | Target frame rate |
 | --- | ---: | ---: |
-| 小巧 | 360 px | 8 fps |
-| 标准 | 480 px | 12 fps |
-| 高清 | 640 px | 15 fps |
-| **超清（默认）** | **1280 px** | **20 fps** |
+| Compact (小巧) | 360 px | 8 fps |
+| Standard (标准) | 480 px | 12 fps |
+| High (高清) | 640 px | 15 fps |
+| **Ultra (超清, default)** | **1280 px** | **20 fps** |
 
-超清档适用于 X 动图、X 视频和本地视频。导出时保留原始宽高比，原片较小时不会放大。以 1920 × 1080 的视频为例，默认导出 1280 × 720，20 秒共 400 帧。画质受原始素材和播放器当前清晰度影响。超清文件可能较大，可在转换窗口切换画质。
+LoopBox preserves the aspect ratio and never upscales smaller videos. At the default setting, a 20-second clip from a 1920 × 1080 video produces 400 frames at 1280 × 720. The source and the player’s current resolution affect the result. Choose a lower preset for smaller files.
 
-升级会保留手动保存的画质偏好。如需切换，请在「偏好设置 → 默认画质」中选择「超清」。
+Updates preserve your saved preferences. To switch to Ultra, open **偏好设置 → 默认画质** and select **超清**.
 
-## 数据与限制
+## Privacy and limitations
 
-- 扩展在 X 和 Twitter 页面识别媒体。仅在触发下载或转换后，才会按需从 `video.twimg.com` 读取可用的 MP4。不会将文件发送到第三方转换服务。
-- 动图库使用扩展本地 IndexedDB。偏好使用 `chrome.storage.local`。卸载前请先下载需要保留的动图。删除库中项目不影响已下载的文件。
-- 将 X 视频转换成 GIF 或 APNG 时，扩展会重新采样并编码，输出的色彩、尺寸和帧率可能与上传前不同。
-- X 媒体直连下载上限为 96 MiB，来自网页转换的动图写入动图库上限为 1 GiB。部分视频需要先播放并缓冲。使用页面播放器取帧时会暂停并跳转，结束后尝试恢复播放位置和状态。转换过程中请保持标签页打开、播放器可见。
-- 不支持直播、无法读取画面的受限媒体或浏览器无法解码的文件。X 的页面结构变动可能影响识别。只处理有权保存的内容。
+- LoopBox detects media on X and Twitter pages. It fetches MP4 files from `video.twimg.com` only when needed for a download or conversion you request. It never uploads your files to a conversion service.
+- The library uses IndexedDB, and preferences use `chrome.storage.local`. Download anything you want to keep before uninstalling. Deleting a library item leaves downloaded copies intact.
+- Direct downloads from X are limited to 96 MiB. The limit for saving an animation from an X page to the library is 1 GiB.
+- Some videos need to play and buffer first. When capturing frames from the page player, LoopBox pauses and seeks through the video, then tries to restore the playback position and state. Keep the tab open and the player visible until conversion finishes.
+- Live streams, media that blocks frame capture, and unsupported codecs cannot be converted. Changes to X’s page layout may affect detection. Only save content you have permission to use.
 
-## 开发与验证
+## Development and testing
 
-`content.js` 挂载 X 按钮，`converter.js` 负责预览和编码，`background.js` 处理媒体请求与跨页面存储，`db.js` 管理数据库，`library.*` 提供管理页。
+LoopBox uses Manifest V3. `content.js` adds controls to X, `converter.js` handles previews and GIF encoding, and `apng.js` encodes APNGs. The service worker in `background.js` handles media requests and saves from X pages. `db.js` manages storage, and `library.*` provides the library interface.
 
-冒烟测试需要 Node.js、Playwright、支持 H.264 的 Chrome for Testing、带 libx264 的 FFmpeg 和 ffprobe。测试生成自己的视频，模拟 X 帖子和媒体请求，使用临时浏览器配置，不需要 X 账号。
+The smoke test requires Node.js, Playwright, a browser with H.264 support, FFmpeg with libx264, and ffprobe. It generates test videos and simulates X posts and media requests in a temporary browser profile. No X account is needed.
 
 ```sh
 npm install --no-save --package-lock=false playwright
@@ -66,6 +70,6 @@ npx playwright install chromium
 node tests/smoke.cjs
 ```
 
-若默认浏览器缺少 H.264 解码器，可通过环境变量 `CHROME_PATH` 指向 Chrome for Testing 可执行文件。测试覆盖动态插入的动图、MediaSource 播放器、20 秒本地文件、MP4 字节一致性、APNG 解码及再次下载、GIF 循环标记与时长、取消恢复、收藏、重命名、搜索、持久化和删除。
+If the default browser lacks H.264 support, set `CHROME_PATH` to the Chrome for Testing executable. The test covers dynamically added media, MediaSource playback, a 20-second local video, byte-for-byte MP4 downloads, APNG decoding and re-downloads, GIF timing and looping, playback restoration after cancellation, favorites, renaming, search, persistence, and deletion.
 
-内置 [gifenc 1.0.3](https://github.com/mattdesl/gifenc)，保留其 [MIT 许可](vendor/gifenc-LICENSE.txt)。
+LoopBox bundles [gifenc 1.0.3](https://github.com/mattdesl/gifenc) under its [MIT license](vendor/gifenc-LICENSE.txt).
