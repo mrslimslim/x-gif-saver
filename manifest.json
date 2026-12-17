@@ -1,16 +1,16 @@
 {
   "manifest_version": 3,
   "name": "LoopBox · X GIF Saver",
-  "description": "下载 X 动图原始 MP4，或把 X 和本地视频中的最多 20 秒转为超清 GIF、全彩 APNG，并在本地管理收藏。",
-  "version": "1.1.0",
+  "description": "直接下载 X 提供的 GIF 或 MP4 原文件，或单独将最长 20 秒的 X 和本地视频片段转成 GIF、APNG。",
+  "version": "1.2.0",
   "icons": {"16":"assets/16.png","32":"assets/32.png","48":"assets/48.png","128":"assets/128.png"},
   "action": {"default_title":"打开 LoopBox 动图库"},
   "background": {"service_worker":"background.js"},
   "permissions": ["storage"],
-  "host_permissions": ["https://video.twimg.com/*"],
+  "host_permissions": ["https://video.twimg.com/*","https://pbs.twimg.com/*"],
   "content_scripts": [{
     "matches": ["https://x.com/*","https://www.x.com/*","https://twitter.com/*","https://mobile.twitter.com/*","https://www.twitter.com/*"],
-    "js": ["vendor/gifenc.js","apng.js","converter.js","content.js"],
+    "js": ["media.js","vendor/gifenc.js","apng.js","converter.js","content.js"],
     "run_at": "document_idle"
   }]
 }

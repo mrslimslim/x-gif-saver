@@ -167,7 +167,7 @@ const converter = (() => {
     return {main, note, title, el, stop, clear, button, close};
   }
 
-  function trim(ui, video, prefs, signal, initial, initialFormat) {
+  function trim(ui, video, prefs, signal, initial) {
     const {el, main, title, note, button} = ui;
     title.textContent = '视频转动图';
     const duration = video.duration;
@@ -197,7 +197,6 @@ const converter = (() => {
     const format = el('select', el('label', main, '动图格式'));
     format.add(new Option('GIF · 最多 256 色 / 帧', 'GIF'));
     format.add(new Option('APNG · 采样帧无损全彩', 'APNG'));
-    format.value = initialFormat;
     const select = el('select', el('label', main, '画质 · 最长边上限与帧率'));
     for (const [value, opt] of Object.entries(presets)) select.add(new Option(opt[2], value));
     select.value = prefs.quality;
@@ -240,7 +239,7 @@ const converter = (() => {
     });
   }
 
-  async function run({title, source, link, file, player, load, save, openLibrary, format = 'GIF'}) {
+  async function run({title, source, link, file, player, load, save, openLibrary}) {
     if (busy) return;
     busy = true;
     const controller = new AbortController();
@@ -249,17 +248,6 @@ const converter = (() => {
     const before = player && {time:player.currentTime, paused:player.paused, src:player.currentSrc};
     let video, objectURL;
     try {
-      if (format === 'MP4') {
-        ui.title.textContent = '下载 X 动图原文件';
-        const original = await load(signal);
-        signal.throwIfAborted();
-        if (!original.size) throw new Error('未获取到原文件');
-        download(original, title);
-        ui.title.textContent = '已请求下载原始 MP4';
-        ui.note.textContent = '直接下载 X 提供的文件，未转码。原片不存入动图库。';
-        ui.button('完成', ui.stop, 'primary');
-        return;
-      }
       const prefs = await chrome.storage.local.get(settings);
       if (!Object.hasOwn(presets, prefs.quality)) prefs.quality = settings.quality;
       async function fromFile(blob) {
@@ -293,9 +281,7 @@ const converter = (() => {
       }
       signal.throwIfAborted();
       if (!Number.isFinite(video.duration) || !video.duration) throw new Error('暂不支持直播或时长未知的视频');
-      const clip = source === 'gif' && video.duration <= 20
-        ? {format, start:0, duration:video.duration, quality:prefs.quality}
-        : await trim(ui, video, prefs, signal, before?.time || 0, format);
+      const clip = await trim(ui, video, prefs, signal, before?.time || 0);
       ui.clear();
       ui.title.textContent = '正在生成 ' + clip.format;
       ui.note.textContent = '请保持当前标签页打开';
@@ -329,7 +315,7 @@ const converter = (() => {
     } catch (err) {
       if (!signal.aborted) {
         ui.clear();
-        ui.title.textContent = format === 'MP4' ? '无法下载原文件' : '无法生成动图';
+        ui.title.textContent = '无法生成动图';
         ui.note.textContent = err.name === 'SecurityError' ? '播放器不允许读取画面。可以在动图库中选择本地视频转换。' : err.message;
         ui.button('关闭', ui.stop);
       }

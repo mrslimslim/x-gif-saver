@@ -3,15 +3,22 @@
   const playerBox = '[data-testid="videoPlayer"],[data-testid="videoComponent"],[data-testid="tweetPhoto"]';
   const thumbs = 'img[src*="/tweet_video_thumb/"],[style*="/tweet_video_thumb/"]';
   const gifPattern = /^https:\/\/(?:pbs\.twimg\.com\/tweet_video_thumb|video\.twimg\.com\/tweet_video)\/([\w-]+)(?=[.?:#]|$)/i;
-  function media(box, video) {
+  const gifImages = 'img[src*=".gif" i],img[src*="format=gif" i],img[srcset*=".gif" i],img[srcset*="format=gif" i]';
+  const candidates = 'video,' + thumbs + ',' + gifImages;
+  function media(box) {
+    const player = box.querySelector('video');
     const thumb = box.querySelector(thumbs);
-    const direct = [video?.currentSrc, video?.src, video?.querySelector('source')?.src]
-      .find(src => /^https:\/\/video\.twimg\.com\/.+\.mp4(?:\?|$)/i.test(src));
-    const id = [direct, video?.poster, thumb?.src, thumb?.style.backgroundImage.match(/https:[^"')]+/)?.[0]]
+    // A recycled player can keep the previous post's currentSrc even after load().
+    const sources = player ? [...player.querySelectorAll('source[src]')].map(s => s.src) : [];
+    const active = sources.includes(player?.currentSrc) ? player.currentSrc : null;
+    const direct = [player?.src, active, ...sources].find(src => mediaSource.kind(src) === 'mp4');
+    const id = [direct, player?.poster, thumb?.src, thumb?.style.backgroundImage.match(/https:[^"')]+/)?.[0]]
       .map(src => src?.match(gifPattern)?.[1]).find(Boolean);
-    const gif = Boolean(id || [...box.querySelectorAll('span')].some(s => s.textContent.trim() === 'GIF'));
-    const url = direct || (id && 'https://video.twimg.com/tweet_video/' + id + '.mp4');
-    return {gif, url, id};
+    const image = [...box.querySelectorAll(gifImages)].map(node => node.currentSrc || node.src)
+      .find(src => mediaSource.kind(src) === 'gif');
+    const gif = Boolean(id || image || [...box.querySelectorAll('span')].some(s => s.textContent.trim() === 'GIF'));
+    const mp4 = direct || (id && 'https://video.twimg.com/tweet_video/' + id + '.mp4');
+    return {player, gif, mp4, original:image || mp4, id};
   }
 
   function transfer(msg, blob, signal, onProgress) {
@@ -23,7 +30,7 @@
         signal?.removeEventListener('abort', abort);
         port.disconnect();
         if (error) reject(error);
-        else resolve(blob ? undefined : new Blob(chunks, {type:'video/mp4'}));
+        else resolve(blob ? undefined : new Blob(chunks));
       }
       signal?.addEventListener('abort', abort, {once:true});
       port.onDisconnect.addListener(() => reject(new Error(chrome.runtime.lastError?.message || '连接已中断，请刷新后重试')));
@@ -33,7 +40,11 @@
         else if (blob && reply.received) {
           onProgress(Math.floor(reply.received * 100 / blob.size));
           send(reply.received).catch(finish);
-        } else chunks.push(Uint8Array.from(atob(reply.data), c => c.charCodeAt(0)));
+        } else {
+          const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(reply.data)
+            : Uint8Array.from(atob(reply.data), c => c.charCodeAt(0));
+          chunks.push(bytes);
+        }
       });
       // Wait for the previous slice to be stored before encoding the next JSON message.
       async function send(offset) {
@@ -49,18 +60,27 @@
     });
   }
 
-  function start(box, format = 'GIF') {
-    if (!chrome.runtime?.id) { alert('LoopBox 已更新，请刷新页面。'); return; }
-    const player = box.querySelector('video');
-    const {gif, url, id} = media(box, player);
+  async function fetchOriginal(url, signal) {
+    if (!url) throw new Error('没有可用的原文件地址');
+    const file = await transfer({type:'source', url}, null, signal);
+    const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    return file.slice(0, file.size, mediaSource.mime(header));
+  }
+
+  function describe(box, {gif, id}) {
     const article = box.closest('article');
     const href = article?.querySelector('time')?.closest('a')?.href || location.href;
     const match = new URL(href).pathname.match(/^\/([\w]+)\/status\/(\d+)/);
     const link = match ? 'https://x.com/' + match[1] + '/status/' + match[2] : '';
     const title = match ? '@' + match[1] + ' · ' + match[2] : 'X ' + (gif ? 'GIF' : '视频') + ' ' + (id || Date.now());
+    return {title, link, source:gif ? 'gif' : 'video'};
+  }
+
+  function convert(box) {
+    const info = media(box);
     converter.run({
-      player, title, link, format, source:gif ? 'gif' : 'video',
-      load:signal => url ? transfer({type:'source', url}, null, signal) : Promise.reject(new Error('请先播放视频，再试一次')),
+      ...describe(box, info), player:info.player,
+      load:signal => fetchOriginal(info.mp4, signal),
       save:(meta, blob, progress) => transfer({type:'save', meta}, blob, null, progress),
       openLibrary:() => chrome.runtime.sendMessage({type:'library'})
     });
@@ -68,99 +88,98 @@
 
   function mount(box) {
     const host = document.createElement('div');
-    host.style.cssText = 'position:absolute;top:10px;right:10px;z-index:30;pointer-events:auto;width:max-content;height:max-content';
+    host.style.cssText = 'position:absolute;top:10px;right:10px;z-index:30;pointer-events:auto;width:max-content;max-width:calc(100% - 20px);height:max-content';
     const shadow = host.attachShadow({mode:'closed'});
     const style = document.createElement('style');
     style.textContent = `
-      button{display:flex;align-items:center;gap:6px;color:white;font:600 13px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;
-        background:#101016da;border:1px solid #ffffff36;padding:8px 12px;cursor:pointer;
+      .actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+      button,.status{color:white;font:600 13px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;
+        background:#101016dc;border:1px solid #ffffff36;padding:8px 11px;cursor:pointer;
         border-radius:18px;backdrop-filter:blur(10px);box-shadow:0 2px 8px #0002}
-      button:hover,button:focus-visible{background:#ff775d;color:#200e0b}
-      .actions{display:flex;gap:4px;justify-content:flex-end}
-      .more{padding:7px 9px}
-      .formats{position:absolute;right:0;top:39px;padding:5px;border:1px solid #ffffff2b;background:#16171cf7;
-        border-radius:13px;box-shadow:0 8px 20px #0004;width:162px}
-      .formats button{width:100%;border:0;box-shadow:none;justify-content:flex-start;border-radius:9px;background:none;padding:10px}
-      .formats button:hover,.formats button:focus-visible{background:#393941;color:white}
+      .original{background:#ff8067;color:#25100e;border-color:transparent}
+      .original:before{content:'↓';margin-right:5px;font-weight:800}
+      button:hover{filter:brightness(1.14)}
+      button:focus-visible{outline:2px solid white;outline-offset:2px}
+      button:disabled{cursor:wait;opacity:.82}
+      .status{position:absolute;right:0;top:calc(100% + 6px);width:max-content;max-width:min(248px,72vw);
+        text-align:left;cursor:default;pointer-events:none;line-height:1.5;border-radius:10px}
       [hidden]{display:none!important}
-      b{font:bold 16px/14px sans-serif;transform:translateY(-1px);border-bottom:1.6px solid}
     `;
-    const button = document.createElement('button');
-    button.type = 'button';
-    const icon = document.createElement('b');
-    icon.textContent = '↓';
-    icon.ariaHidden = 'true';
-    const label = document.createElement('span');
-    button.append(icon, label);
     const actions = document.createElement('div');
     actions.className = 'actions';
-    const more = document.createElement('button');
-    more.className = 'more';
-    more.type = 'button';
-    more.title = more.ariaLabel = '更多保存格式';
-    more.textContent = '▾';
-    const formats = document.createElement('div');
-    formats.className = 'formats';
-    function toggle(open) {
-      formats.hidden = !open;
-      more.setAttribute('aria-expanded', String(open));
+    const status = document.createElement('div');
+    status.className = 'status';
+    status.setAttribute('role','status');
+    status.hidden = true;
+    let timeout;
+    function notify(message) {
+      clearTimeout(timeout);
+      status.textContent = message;
+      status.hidden = false;
+      timeout = setTimeout(() => { status.hidden = true; }, 4500);
     }
-    toggle(false);
-    more.onclick = e => {
-      e.preventDefault();
-      e.stopPropagation();
-      toggle(formats.hidden);
-    };
-    const original = document.createElement('button');
-    const apng = document.createElement('button');
-    for (const [choice, format, text] of [[original, 'MP4', '原文件 MP4 · 不转码'], [apng, 'APNG', '全彩动图 APNG']]) {
-      choice.type = 'button';
-      choice.textContent = text;
-      choice.onclick = e => {
-        e.preventDefault();
-        e.stopPropagation();
-        toggle(false);
-        if (e.isTrusted) start(box, format);
+    function action(text, handler) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = text;
+      button.onclick = event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.isTrusted) return;
+        if (!chrome.runtime?.id) return notify('LoopBox 已更新，请刷新页面');
+        handler();
       };
-      formats.append(choice);
+      actions.append(button);
+      return button;
     }
-    actions.append(button, more);
-    shadow.append(style, actions, formats);
-    shadow.addEventListener('focusout', e => { if (!shadow.contains(e.relatedTarget)) toggle(false); });
-    shadow.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !formats.hidden) { toggle(false); more.focus(); }
+    // Direct downloads never invoke a decoder, encoder, or the library save path.
+    const original = action('下载原文件', async () => {
+      const info = media(box);
+      const {title} = describe(box, info);
+      original.disabled = true;
+      original.textContent = '下载中…';
+      status.hidden = true;
+      try {
+        const blob = await fetchOriginal(info.original);
+        converter.download(blob, title);
+        notify('已请求下载 ' + (blob.type === 'image/gif' ? 'GIF' : 'MP4') + ' 原文件');
+      } catch (err) {
+        notify('下载失败：' + err.message);
+      } finally {
+        original.disabled = false;
+        original.textContent = '下载原文件';
+      }
     });
+    original.className = 'original';
+    const convertButton = action('转 GIF', () => convert(box));
+    convertButton.title = '选择片段，生成 GIF 或 APNG';
+    shadow.append(style, actions, status);
     for (const name of ['pointerdown','pointerup','mousedown','mouseup','keydown','keyup','dblclick'])
       host.addEventListener(name, e => e.stopPropagation());
-    button.onclick = e => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.isTrusted) start(box);
-    };
     if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
     box.append(host);
-    return {host, label, more, original, toggle};
+    return {host, original, convertButton};
   }
 
   function scan() {
     if (!chrome.runtime?.id) { observer.disconnect(); return; }
     const found = new Set();
-    for (const node of document.querySelectorAll('video,' + thumbs)) {
+    for (const node of document.querySelectorAll(candidates)) {
+      if (node.matches(gifImages) && !node.matches(thumbs) &&
+          mediaSource.kind(node.currentSrc || node.src) !== 'gif') continue;
       const box = node.closest('[data-testid="videoComponent"]') || node.closest(playerBox) || node.parentElement;
       if (!box || box === document.body || found.has(box)) continue;
-      const video = box.querySelector('video');
-      const {gif, url} = media(box, video);
-      if (!video && !url) continue;
+      const {player, original, mp4} = media(box);
+      if (!player && !original) continue;
       found.add(box);
       let control = buttons.get(box);
       if (!control?.host.isConnected) {
         control = mount(box);
         buttons.set(box, control);
       }
-      control.more.hidden = !gif;
-      control.original.hidden = !url || !gif || !gifPattern.test(url);
-      if (!gif) control.toggle(false);
-      control.label.textContent = gif ? '保存 GIF' : '转 GIF';
+      control.original.hidden = !original;
+      control.original.title = original ? '不转码，直接保存 ' + mediaSource.kind(original).toUpperCase() : '';
+      control.convertButton.hidden = !player && !mp4;
     }
     for (const [box, control] of buttons) {
       if (!found.has(box)) { control.host.remove(); buttons.delete(box); }
@@ -171,12 +190,12 @@
   function schedule() {
     if (!timer) timer = setTimeout(() => { timer = 0; scan(); }, 220);
   }
-  const selector = 'video,source,' + thumbs;
+  const selector = 'source,' + candidates;
   const observer = new MutationObserver(records => {
     if (timer) return;
     for (const record of records) {
       if (record.type === 'attributes') {
-        if (record.target.matches(selector)) return schedule();
+        if (record.target.matches(selector) || (record.target.matches('img') && buttons.size)) return schedule();
         continue;
       }
       for (const node of [...record.addedNodes, ...record.removedNodes]) {
@@ -184,7 +203,10 @@
       }
     }
   });
-  observer.observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['src','poster']});
+  observer.observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['src','srcset','poster']});
   document.addEventListener('loadedmetadata', schedule, true);
+  document.addEventListener('load', event => {
+    if (event.target.matches?.(gifImages)) schedule();
+  }, true);
   scan();
 })();
