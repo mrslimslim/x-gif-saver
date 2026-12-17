@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Download the GIF or MP4 file X serves without re-encoding, or use a separate converter to turn up to 20 seconds of video into a looping GIF or full-color APNG. LoopBox runs in desktop Chrome and Microsoft Edge. Your browser handles the conversion and stores your library locally.
+Save an animation from X as the MP4 file X serves, or turn up to 20 seconds of an X video or a local file into a looping GIF or full-color APNG. LoopBox runs in desktop Chrome and Microsoft Edge. Your browser handles the conversion and stores your library locally.
 
 ![LoopBox library with source filters, favorites, and a drop zone for local videos](docs/library.png)
 
@@ -21,17 +21,16 @@ The extension interface is in Simplified Chinese. The labels below match the but
 
 | Format | How to save | What to expect |
 | --- | --- | --- |
-| Original file | Click **下载原文件** (Download original). | Saves the complete file as served, without trimming, resizing or re-encoding. An animation labeled “GIF” on X often downloads as MP4. |
-| GIF | Click **转 GIF** (Convert to GIF), then **生成 GIF**. | Widely supported. Each frame can contain up to 256 colors, so gradients may show banding even at high resolution. |
-| Full-color APNG | Click **转 GIF**, choose APNG under **动图格式**, then click **生成 APNG**. | Preserves the pixels of each sampled frame losslessly. The quality preset still controls resizing and frame sampling. Files can be large, and some apps display only the first frame. |
+| Original MP4 | Click **▾** next to **保存 GIF**, then **原文件 MP4 · 不转码**. | Downloads the file X serves without re-encoding it. This option appears only when LoopBox finds the animation’s MP4 URL. It cannot restore detail lost during upload. |
+| Full-color APNG | Choose **▾ → 全彩动图 APNG** or select **APNG** in the video converter. | Preserves the pixels of each sampled frame losslessly. The quality preset still controls resizing and frame sampling. Files can be large, and some apps display only the first frame. |
+| GIF | Click **保存 GIF** on an animation or **转 GIF** on a video. | Widely supported. Each frame can contain up to 256 colors, so gradients may show banding even at high resolution. |
 
-![Example showing separate Download original and Convert to GIF buttons](docs/download.png)
+LoopBox adds GIFs and APNGs to your library. Original MP4s go straight to your downloads. Try a short clip first to compare file sizes and image quality.
 
 ## Saving and managing animations
 
-- **Direct downloads** — The primary button saves the original file to disk. The 20-second limit, quality settings and library preferences apply only to conversions. A failed download never starts a conversion.
-- **X animations and videos** — When X exposes a complete MP4, both buttons are available. A native GIF image only needs the download button. When the player exposes only a stream, you can still try **转 GIF**. LoopBox cannot restore quality lost before X served the file.
-- **Conversion** — Drag the preview slider or enter a start time and duration. Choose the format and quality, then confirm. LoopBox saves the generated animation to your library.
+- **X animations** — Click **保存 GIF** in the upper-right corner of the media. Animations up to 20 seconds convert immediately. For longer ones, select a clip.
+- **X videos** — Click **转 GIF**. Drag the preview slider or enter a start time and duration. Choose the format and quality, then click **生成 GIF** or **生成 APNG**.
 - **Local videos** — Drop a video into the library or click **视频转 GIF**. Use a format your browser can decode, such as H.264 MP4 or WebM.
 - **Library** — Click a thumbnail to preview an animation. Edit the name and press Enter to save it. You can mark favorites, search, filter by source, switch between grid and list views, download files, and delete items.
 - **Preferences** — Open **偏好设置** to change the default quality, automatic downloads, or the home banner. Turning off automatic downloads still saves animations to the library.
@@ -53,7 +52,7 @@ Updates preserve your saved preferences. To switch to Ultra, open **偏好设置
 
 ## Privacy and limitations
 
-- LoopBox detects media on X and Twitter pages. It fetches MP4 files from `video.twimg.com` and native GIFs from `pbs.twimg.com/media/` only when needed for a download or conversion you request. See the [privacy policy](PRIVACY.md). It never uploads your files to a conversion service.
+- LoopBox detects media on X and Twitter pages. It fetches MP4 files from `video.twimg.com` only when needed for a download or conversion you request. It never uploads your files to a conversion service.
 - The library uses IndexedDB, and preferences use `chrome.storage.local`. Download anything you want to keep before uninstalling. Deleting a library item leaves downloaded copies intact.
 - Direct downloads from X are limited to 96 MiB. The limit for saving an animation from an X page to the library is 1 GiB.
 - Some videos need to play and buffer first. When capturing frames from the page player, LoopBox pauses and seeks through the video, then tries to restore the playback position and state. Keep the tab open and the player visible until conversion finishes.
@@ -71,6 +70,6 @@ npx playwright install chromium
 node tests/smoke.cjs
 ```
 
-If the default browser lacks H.264 support, set `CHROME_PATH` to the Chrome for Testing executable. The test covers dynamically added media, MediaSource playback, a 20-second local video, byte-for-byte GIF and MP4 downloads, player reuse, APNG decoding and re-downloads, GIF timing and looping, playback restoration after cancellation, favorites, renaming, search, persistence, and deletion.
+If the default browser lacks H.264 support, set `CHROME_PATH` to the Chrome for Testing executable. The test covers dynamically added media, MediaSource playback, a 20-second local video, byte-for-byte MP4 downloads, APNG decoding and re-downloads, GIF timing and looping, playback restoration after cancellation, favorites, renaming, search, persistence, and deletion.
 
 LoopBox bundles [gifenc 1.0.3](https://github.com/mattdesl/gifenc) under its [MIT license](vendor/gifenc-LICENSE.txt).

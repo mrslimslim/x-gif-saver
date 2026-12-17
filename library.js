@@ -138,7 +138,7 @@ function render() {
   $('#empty h4').textContent = query ? '没有匹配的动图' : current === 'favorite' ? '还没有收藏，点击动图上的爱心即可收藏' : '还没有保存的动图';
   $('#empty p').hidden = Boolean(query) || current === 'favorite' || current === 'gif' || current === 'video';
   if (!query && !shown.length && ['gif','video'].includes(current))
-    $('#empty h4').textContent = '在 X 帖子上点击「转 GIF」，生成后即可在这里查看';
+    $('#empty h4').textContent = '在 X 帖子上点击「' + (current === 'gif' ? '保存 GIF' : '转 GIF') + '」开始收藏';
 }
 async function refresh() {
   const version = ++revision;

@@ -34,7 +34,6 @@ async function test() {
   fixture('gif.mp4', 2, '+faststart', '1080x1920');
   fixture('twenty.mp4', 20, '+faststart', '1280x720');
   fixture('stream.mp4', 24, 'frag_keyframe+empty_moov+default_base_moof');
-  run('ffmpeg', ['-loglevel','error','-i',file('gif.mp4'),'-vf','fps=5,scale=180:-2',file('native.gif')]);
   const context = await chromium.launchPersistentContext('', {
     executablePath:process.env.CHROME_PATH || chromium.executablePath(), headless:true,
     args:['--disable-extensions-except=' + root, '--load-extension=' + root],
@@ -69,23 +68,8 @@ async function test() {
       console.error(await cdp.send('Accessibility.getFullAXTree').then(tree => tree.nodes.map(n => n.name?.value).filter(Boolean)));
       throw Error('Missing button ' + label);
     }
-    async function downloadOriginal(name) {
-      const [download] = await Promise.all([page.waitForEvent('download'),press('下载原文件')]);
-      assert.equal(path.extname(download.suggestedFilename()), path.extname(name));
-      assert(fs.readFileSync(await download.path()).equals(fs.readFileSync(file(name))));
-      const tree = await cdp.send('DOM.getDocument',{depth:-1,pierce:true});
-      assert(!JSON.stringify(tree).includes('"nodeName":"DIALOG"'));
-      assert.equal(await worker.evaluate(async () => (await library.list()).length), 0);
-      console.log('OK original', name);
-    }
-    await context.route('https://video.twimg.com/**',route => {
-      const name = route.request().url().includes('/ext_tw_video/') ? 'stream.mp4' : 'gif.mp4';
-      return route.fulfill({path:file(name), contentType:'video/mp4'});
-    });
-    await context.route('https://pbs.twimg.com/**',route => {
-      if (route.request().url().includes('/media/')) return route.fulfill({path:file('native.gif'),contentType:'image/gif'});
-      return route.abort();
-    });
+    await context.route('https://video.twimg.com/**',route => route.fulfill({path:file('gif.mp4'),contentType:'video/mp4'}));
+    await context.route('https://pbs.twimg.com/**',route => route.abort());
     await context.route('https://x.com/**',route => route.fulfill({
       contentType:'text/html', body:'<body><article><a href="/sample/status/123"><time>demo</time></a></article>'
     }));
@@ -102,38 +86,16 @@ async function test() {
       box.append(player);
       document.querySelector('article').append(box);
     });
-    await downloadOriginal('gif.mp4');
-    await page.evaluate(() => {
-      const box = document.querySelector('[data-testid=videoPlayer]');
-      const img = new Image();
-      img.src = 'https://pbs.twimg.com/media/demo?format=gif&name=orig';
-      box.querySelector('video').replaceWith(img);
-    });
-    await page.waitForFunction(() => document.querySelector('article img').naturalWidth === 180);
-    await downloadOriginal('native.gif');
-    await page.evaluate(() => {
-      const video = document.createElement('video');
-      video.preload = 'none';
-      video.src = 'https://video.twimg.com/ext_tw_video/123/pu/vid/stream.mp4?tag=1';
-      video.width = 640;
-      video.muted = true;
-      document.querySelector('article img').replaceWith(video);
-    });
-    // The original path must work without loading the player or trimming the 24 s file.
-    await page.waitForTimeout(350);
-    await downloadOriginal('stream.mp4');
-    assert.equal(await page.locator('video').evaluate(v => v.readyState), 0);
-    await page.evaluate(() => {
-      const video = document.querySelector('video');
-      video.removeAttribute('src');
-      video.poster = 'https://pbs.twimg.com/tweet_video_thumb/demo.jpg';
-      video.load();
-    });
-    // Chrome can retain the old currentSrc after the player is recycled.
-    await page.waitForTimeout(400);
-    await downloadOriginal('gif.mp4');
-    await press('转 GIF');
-    await checkGif(page, () => press('生成 GIF'), 2, 720, 1280);
+    // Direct download must preserve the bytes returned by X.
+    await press('▾');
+    const [original] = await Promise.all([
+      page.waitForEvent('download'), press('原文件 MP4')
+    ]);
+    assert.match(original.suggestedFilename(), /[.]mp4$/);
+    assert(fs.readFileSync(await original.path()).equals(fs.readFileSync(file('gif.mp4'))));
+    console.log('OK byte-identical MP4');
+    await press('完成');
+    await checkGif(page, () => press('保存 GIF'), 2, 720, 1280);
     await press('×');
     // Use a MediaSource object URL, with no fetchable address on the player.
     await page.evaluate(async data => {
@@ -206,21 +168,9 @@ async function test() {
       box.append(v);
       document.querySelector('article').append(box);
     });
-    await press('转 GIF');
-    // Select APNG through the same converter used for regular videos.
-    const combo = '动图格式';
-    let select;
-    for (let i = 0; i < 100 && !select; i++) {
-      const {nodes} = await cdp.send('Accessibility.getFullAXTree');
-      select = nodes.find(n => n.role?.value === 'combobox' && n.name?.value.includes(combo));
-      if (!select) await page.waitForTimeout(100);
-    }
-    assert(select, 'Missing animation format selector');
-    await cdp.send('DOM.focus',{backendNodeId:select.backendDOMNodeId});
-    await page.keyboard.press('a');
-    await page.keyboard.press('Tab');
+    await press('▾');
     const [animated] = await Promise.all([
-      page.waitForEvent('download',{timeout:60000}), press('生成 APNG')
+      page.waitForEvent('download',{timeout:60000}), press('全彩动图 APNG')
     ]);
     assert.match(animated.suggestedFilename(), /[.]apng$/);
     const apng = await animated.path();

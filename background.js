@@ -1,4 +1,4 @@
-importScripts('db.js', 'media.js');
+importScripts('db.js');
 
 async function openLibrary() {
   const url = chrome.runtime.getURL('library.html');
@@ -24,27 +24,24 @@ chrome.runtime.onConnect.addListener(port => {
   port.onMessage.addListener(async msg => {
     try {
       if (msg.type === 'source') {
-        if (!mediaSource.kind(msg.url)) throw new Error('无法读取这个媒体地址');
-        const response = await fetch(msg.url, {
+        const url = new URL(msg.url);
+        if (url.origin !== 'https://video.twimg.com' ||
+            !/^\/(tweet_video|ext_tw_video|amplify_video)\/[\w./-]+\.mp4$/i.test(url.pathname))
+          throw new Error('无法读取这个视频地址');
+        const response = await fetch(url, {
           credentials:'omit', redirect:'error',
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)])
         });
-        if (response.status !== 200 || !response.body) throw new Error('未取得完整文件 (' + response.status + ')');
-        const maxSize = 96 * 1024 * 1024;
-        const tooLarge = '文件超过 96 MiB，无法下载';
-        if (Number(response.headers.get('content-length')) > maxSize) {
-          await response.body.cancel();
-          throw new Error(tooLarge);
-        }
+        if (!response.ok) throw new Error('视频请求失败 (' + response.status + ')');
         const reader = response.body.getReader();
         let total = 0;
         for (;;) {
           const {value, done} = await reader.read();
           if (done) break;
           total += value.length;
-          if (total > maxSize) {
+          if (total > 96 * 1024 * 1024) {
             await reader.cancel();
-            throw new Error(tooLarge);
+            throw new Error('视频过大，请在网页播放器中打开后再试');
           }
           for (let i = 0; i < value.length; i += 32768)
             send({data:btoa(String.fromCharCode(...value.subarray(i, i + 32768)))});
